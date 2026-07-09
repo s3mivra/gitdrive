@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>GitDrive - GitHub-powered Cloud Storage</title>
+<style>
+  :root{
+    --bg-canvas:#0d1117;
+    --bg-surface:#161b22;
+    --bg-elevated:#1c2128;
+    --border:#30363d;
+    --border-hover:#8b949e;
+    --text-primary:#c9d1d9;
+    --text-secondary:#8b949e;
+    --text-muted:#6e7681;
+    --accent:#238636;
+    --accent-hover:#2ea043;
+    --accent-blue:#1f6feb;
+    --danger:#da3633;
+    --danger-hover:#f85149;
+    --warning:#d29922;
+    --radius:8px;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    background:var(--bg-canvas);
+    color:var(--text-primary);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--accent-blue);}
+  button{font-family:inherit;}
+
+  /* ---------- Layout shells ---------- */
+  #app{min-height:100vh;display:flex;flex-direction:column;}
+
+  .view{
+    opacity:0;
+    transform:translateY(8px);
+    pointer-events:none;
+    position:absolute;
+    inset:0;
+    transition:opacity .35s ease, transform .35s ease;
+  }
+  .view.active{
+    opacity:1;
+    transform:translateY(0);
+    pointer-events:auto;
+    position:relative;
+  }
+  #view-container{position:relative;flex:1;display:flex;flex-direction:column;}
+
+  /* ---------- Login page ---------- */
+  #login-view{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    flex:1;
+    background:
+      radial-gradient(circle at 20% 20%, rgba(31,111,235,0.08), transparent 40%),
+      radial-gradient(circle at 80% 80%, rgba(35,134,54,0.08), transparent 40%),
+      var(--bg-canvas);
+  }
+  .login-card{
+    background:var(--bg-surface);
+    border:1px solid var(--border);
+    border-radius:12px;
+    padding:48px 40px;
+    width:380px;
+    max-width:90vw;
+    text-align:center;
+    box-shadow:0 16px 48px rgba(0,0,0,0.5);
+  }
+  .login-logo{
+    width:56px;height:56px;
+    margin:0 auto 20px;
+    display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(135deg,#1f6feb,#238636);
+    border-radius:14px;
+  }
+  .login-logo svg{width:30px;height:30px;fill:#fff;}
+  .login-card h1{margin:0 0 8px;font-size:22px;letter-spacing:-.3px;}
+  .login-card p{margin:0 0 28px;color:var(--text-secondary);font-size:14px;line-height:1.5;}
+  .btn-github{
+    display:flex;align-items:center;justify-content:center;gap:10px;
+    width:100%;
+    background:#21262d;
+    color:#fff;
+    border:1px solid var(--border);
+    border-radius:var(--radius);
+    padding:12px 16px;
+    font-size:15px;
+    font-weight:600;
+    cursor:pointer;
+    transition:background .15s ease, border-color .15s ease, transform .1s ease;
+  }
+  .btn-github:hover{background:#30363d;border-color:var(--border-hover);}
+  .btn-github:active{transform:scale(.98);}
+  .btn-github svg{width:20px;height:20px;fill:#fff;}
+  .login-note{margin-top:22px;font-size:12px;color:var(--text-muted);}
+  .login-note code{background:var(--bg-elevated);padding:1px 5px;border-radius:4px;font-size:11px;}
+
+  /* ---------- Top bar ---------- */
+  #topbar{
+    display:flex;align-items:center;gap:16px;
+    padding:14px 24px;
+    background:var(--bg-surface);
+    border-bottom:1px solid var(--border);
+    position:sticky;top:0;z-index:10;
+  }
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;letter-spacing:-.2px;}
+  .brand .dot{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px var(--accent);}
+  #repo-select-wrap{display:flex;align-items:center;gap:8px;margin-left:8px;}
+  #repo-select-wrap label{font-size:12px;color:var(--text-secondary);}
+  select#repo-select{
+    background:var(--bg-elevated);
+    color:var(--text-primary);
+    border:1px solid var(--border);
+    border-radius:6px;
+    padding:8px 12px;
+    font-size:13px;
+    min-width:240px;
+    cursor:pointer;
+  }
+  select#repo-select:focus{outline:none;border-color:var(--accent-blue);}
+  #topbar-spacer{flex:1;}
+  .user-chip{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-secondary);}
+  .user-chip img{width:26px;height:26px;border-radius:50%;border:1px solid var(--border);}
+  .btn-logout{
+    background:transparent;border:1px solid var(--border);color:var(--text-secondary);
+    padding:7px 14px;border-radius:6px;font-size:13px;cursor:pointer;
+    transition:all .15s ease;
+  }
+  .btn-logout:hover{border-color:var(--danger-hover);color:var(--danger-hover);}
+
+  /* ---------- Dashboard body ---------- */
+  #dashboard{max-width:1080px;margin:0 auto;width:100%;padding:28px 24px 80px;}
+
+  .panel{
+    background:var(--bg-surface);
+    border:1px solid var(--border);
+    border-radius:12px;
+    padding:20px;
+    margin-bottom:22px;
+  }
+  .panel h2{margin:0 0 14px;font-size:14px;text-transform:uppercase;letter-spacing:.6px;color:var(--text-secondary);}
+
+  /* Analytics */
+  .analytics-row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;}
+  .analytics-row .big{font-size:24px;font-weight:700;}
+  .analytics-row .sub{font-size:13px;color:var(--text-secondary);}
+  .progress-track{
+    width:100%;height:10px;border-radius:6px;
+    background:var(--bg-elevated);
+    overflow:hidden;
+    border:1px solid var(--border);
+  }
+  .progress-fill{
+    height:100%;
+    background:linear-gradient(90deg,var(--accent),var(--accent-blue));
+    width:0%;
+    transition:width .5s ease;
+  }
+  .progress-fill.warn{background:linear-gradient(90deg,var(--warning),var(--danger));}
+
+  /* Drop zone */
+  #dropzone{
+    border:2px dashed var(--border);
+    border-radius:12px;
+    padding:36px 20px;
+    text-align:center;
+    cursor:pointer;
+    transition:background .15s ease, border-color .15s ease;
+    position:relative;
+  }
+  #dropzone.dragover{
+    border-color:var(--accent-blue);
+    background:rgba(31,111,235,0.08);
+  }
+  #dropzone .icon{font-size:34px;margin-bottom:8px;opacity:.8;}
+  #dropzone p{margin:4px 0;color:var(--text-secondary);font-size:14px;}
+  #dropzone .hint{font-size:12px;color:var(--text-muted);}
+  #file-input{display:none;}
+
+  #upload-progress-wrap{margin-top:16px;display:none;}
+  #upload-progress-wrap.active{display:block;}
+  .upload-progress-label{display:flex;justify-content:space-between;font-size:12px;color:var(--text-secondary);margin-bottom:6px;}
+
+  /* File explorer */
+  .file-row{
+    display:flex;align-items:center;gap:14px;
+    padding:12px 10px;
+    border-bottom:1px solid var(--border);
+  }
+  .file-row:last-child{border-bottom:none;}
+  .file-icon{
+    width:34px;height:34px;flex-shrink:0;
+    border-radius:8px;background:var(--bg-elevated);
+    display:flex;align-items:center;justify-content:center;
+    font-size:15px;
+  }
+  .file-meta{flex:1;min-width:0;}
+  .file-name{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .file-size{font-size:12px;color:var(--text-secondary);}
+  .file-actions{display:flex;gap:8px;}
+  .btn-sm{
+    border:1px solid var(--border);
+    background:var(--bg-elevated);
+    color:var(--text-primary);
+    padding:6px 12px;
+    border-radius:6px;
+    font-size:12px;
+    cursor:pointer;
+    transition:all .15s ease;
+    text-decoration:none;
+    display:inline-flex;align-items:center;
+  }
+  .btn-sm:hover{border-color:var(--border-hover);}
+  .btn-sm.danger:hover{border-color:var(--danger-hover);color:var(--danger-hover);}
+  .empty-state{text-align:center;padding:40px 10px;color:var(--text-muted);font-size:13px;}
+
+  /* Toasts */
+  #toast-stack{
+    position:fixed;bottom:20px;right:20px;
+    display:flex;flex-direction:column;gap:10px;
+    z-index:100;
+  }
+  .toast{
+    background:var(--bg-elevated);
+    border:1px solid var(--border);
+    border-left:4px solid var(--accent-blue);
+    padding:12px 16px;
+    border-radius:8px;
+    font-size:13px;
+    max-width:320px;
+    box-shadow:0 8px 24px rgba(0,0,0,0.4);
+    animation:slideIn .25s ease;
+  }
+  .toast.error{border-left-color:var(--danger-hover);}
+  .toast.success{border-left-color:var(--accent-hover);}
+  .toast.warn{border-left-color:var(--warning);}
+  @keyframes slideIn{from{opacity:0;transform:translateX(20px);}to{opacity:1;transform:translateX(0);}}
+
+  /* Modal */
+  #modal-overlay{
+    position:fixed;inset:0;background:rgba(1,4,9,0.7);
+    display:none;align-items:center;justify-content:center;z-index:200;
+    backdrop-filter:blur(2px);
+  }
+  #modal-overlay.active{display:flex;}
+  .modal-box{
+    background:var(--bg-surface);
+    border:1px solid var(--border);
+    border-radius:12px;
+    padding:24px;
+    width:380px;max-width:90vw;
+  }
+  .modal-box h3{margin:0 0 10px;font-size:16px;}
+  .modal-box p{margin:0 0 20px;font-size:13px;color:var(--text-secondary);line-height:1.5;}
+  .modal-actions{display:flex;justify-content:flex-end;gap:10px;}
+  .btn-cancel{background:transparent;border:1px solid var(--border);color:var(--text-primary);padding:8px 16px;border-radius:6px;cursor:pointer;font-size:13px;}
+  .btn-danger{background:var(--danger);border:1px solid var(--danger);color:#fff;padding:8px 16px;border-radius:6px;cursor:pointer;font-size:13px;font-weight:600;}
+  .btn-danger:hover{background:var(--danger-hover);border-color:var(--danger-hover);}
+
+  #loading-view{
+    display:flex;align-items:center;justify-content:center;flex:1;
+    color:var(--text-secondary);font-size:14px;
+  }
+  .spinner{
+    width:18px;height:18px;border-radius:50%;
+    border:2px solid var(--border);border-top-color:var(--accent-blue);
+    animation:spin .7s linear infinite;margin-right:10px;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div id="topbar" style="display:none;">
+    <div class="brand"><span class="dot"></span> GitDrive</div>
+    <div id="repo-select-wrap">
+      <label for="repo-select">Repository</label>
+      <select id="repo-select"><option>Loading repos…</option></select>
+    </div>
+    <div id="topbar-spacer"></div>
+    <div class="user-chip" id="user-chip"></div>
+    <button class="btn-logout" id="logout-btn">Log Out</button>
+  </div>
+
+  <div id="view-container">
+
+    <!-- LOGIN VIEW -->
+    <div id="login-view" class="view">
+      <div class="login-card">
+        <div class="login-logo">
+          <svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+        </div>
+        <h1>Welcome to GitDrive</h1>
+        <p>Turn any GitHub repository into secure, unlimited-history cloud storage. Sign in to get started.</p>
+        <button class="btn-github" id="login-btn">
+          <svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+          Sign in with GitHub
+        </button>
+        <div class="login-note">
+          Uses the GitHub OAuth Web Flow via an external token-exchange proxy.<br/>
+          Configure <code>CLIENT_ID</code> and <code>OAUTH_PROXY_URL</code> in the script.
+        </div>
+      </div>
+    </div>
+
+    <!-- LOADING VIEW (during code exchange) -->
+    <div id="loading-view" class="view">
+      <div class="spinner"></div> Completing GitHub sign-in…
+    </div>
+
+    <!-- DASHBOARD VIEW -->
+    <div id="dashboard-view" class="view">
+      <div id="dashboard">
+
+        <div class="panel" id="analytics-panel">
+          <h2>Storage Analytics</h2>
+          <div class="analytics-row">
+            <span class="big" id="storage-used-label">0 MB</span>
+            <span class="sub" id="storage-cap-label">used out of 1000 MB</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill" id="storage-progress-fill"></div></div>
+        </div>
+
+        <div class="panel">
+          <h2>Upload Files</h2>
+          <div id="dropzone">
+            <div class="icon">⬆️</div>
+            <p><strong>Drag & drop</strong> files here, or click to browse</p>
+            <div class="hint">Hard limit: 25MB per file · Repository cap: 1000MB total</div>
+            <input type="file" id="file-input" multiple />
+          </div>
+          <div id="upload-progress-wrap">
+            <div class="upload-progress-label">
+              <span id="upload-progress-name">Uploading…</span>
+              <span id="upload-progress-pct">0%</span>
+            </div>
+            <div class="progress-track"><div class="progress-fill" id="upload-progress-fill"></div></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>File Explorer</h2>
+          <div id="file-list"><div class="empty-state">Select a repository to view files.</div></div>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div id="toast-stack"></div>
+
+<div id="modal-overlay">
+  <div class="modal-box">
+    <h3 id="modal-title">Confirm</h3>
+    <p id="modal-body">Are you sure?</p>
+    <div class="modal-actions">
+      <button class="btn-cancel" id="modal-cancel">Cancel</button>
+      <button class="btn-danger" id="modal-confirm">Delete</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ======================================================================
+  // CONFIGURATION - replace these before deploying
+  // ======================================================================
+  const CONFIG = {
+    // Your GitHub OAuth App's Client ID (from https://github.com/settings/developers)
+    CLIENT_ID: "YOUR_GITHUB_OAUTH_CLIENT_ID",
+
+    // A server-side "gatekeeper" that exchanges the OAuth `code` for an
+    // access token using your Client Secret (never expose the secret in
+    // this file). Examples: https://github.com/prose/gatekeeper,
+    // a Netlify Function, or a small Vercel serverless proxy.
+    // It must accept POST { code } and respond with { access_token }.
+    OAUTH_PROXY_URL: "https://your-oauth-proxy.example.com/authenticate",
+
+    // Where GitHub should redirect back to after login (usually this page).
+    REDIRECT_URI: window.location.origin + window.location.pathname,
+
+    SCOPE: "repo",
+    STORAGE_CAP_MB: 1000,
+    MAX_FILE_MB: 25
+  };
+
+  const LS_TOKEN_KEY = "gitdrive_access_token";
+  const MAX_FILE_BYTES = CONFIG.MAX_FILE_MB * 1024 * 1024;
+  const STORAGE_CAP_BYTES = CONFIG.STORAGE_CAP_MB * 1024 * 1024;
+
+  // ======================================================================
+  // STATE
+  // ======================================================================
+  let state = {
+    token: localStorage.getItem(LS_TOKEN_KEY) || null,
+    user: null,
+    repos: [],
+    selectedRepo: null, // "owner/name"
+    files: [],
+    pendingDelete: null
+  };
+
+  // ======================================================================
+  // DOM refs
+  // ======================================================================
+  const $ = (id) => document.getElementById(id);
+  const views = {
+    login: $("login-view"),
+    loading: $("loading-view"),
+    dashboard: $("dashboard-view")
+  };
+  const topbar = $("topbar");
+
+  function showView(name){
+    Object.values(views).forEach(v => v.classList.remove("active"));
+    views[name].classList.add("active");
+    topbar.style.display = (name === "dashboard") ? "flex" : "none";
+  }
+
+  function toast(message, type){
+    const el = document.createElement("div");
+    el.className = "toast" + (type ? " " + type : "");
+    el.textContent = message;
+    $("toast-stack").appendChild(el);
+    setTimeout(() => { el.remove(); }, 5000);
+  }
+
+  function fmtMB(bytes){
+    return (bytes / (1024*1024)).toFixed(2);
+  }
+
+  // ======================================================================
+  // OAUTH FLOW
+  // ======================================================================
+  function beginLogin(){
+    const params = new URLSearchParams({
+      client_id: CONFIG.CLIENT_ID,
+      redirect_uri: CONFIG.REDIRECT_URI,
+      scope: CONFIG.SCOPE,
+      allow_signup: "true"
+    });
+    window.location.href = "https://github.com/login/oauth/authorize?" + params.toString();
+  }
+
+  async function exchangeCodeForToken(code){
+    showView("loading");
+    try{
+      const res = await fetch(CONFIG.OAUTH_PROXY_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: code, redirect_uri: CONFIG.REDIRECT_URI })
+      });
+      if(!res.ok) throw new Error("Proxy responded with " + res.status);
+      const data = await res.json();
+      if(!data.access_token) throw new Error("No access_token in proxy response");
+      state.token = data.access_token;
+      localStorage.setItem(LS_TOKEN_KEY, state.token);
+      // Clean the ?code= param out of the URL
+      window.history.replaceState({}, document.title, CONFIG.REDIRECT_URI);
+      await afterLogin();
+    }catch(err){
+      console.error(err);
+      toast("GitHub sign-in failed: " + err.message, "error");
+      window.history.replaceState({}, document.title, CONFIG.REDIRECT_URI);
+      showView("login");
+    }
+  }
+
+  function logout(){
+    localStorage.removeItem(LS_TOKEN_KEY);
+    state = { token:null, user:null, repos:[], selectedRepo:null, files:[], pendingDelete:null };
+    showView("login");
+  }
+
+  // ======================================================================
+  // GITHUB API HELPERS
+  // ======================================================================
+  function ghHeaders(extra){
+    return Object.assign({
+      "Authorization": "Bearer " + state.token,
+      "Accept": "application/vnd.github+json"
+    }, extra || {});
+  }
+
+  async function ghFetch(url, opts){
+    const res = await fetch(url, Object.assign({}, opts, { headers: ghHeaders(opts && opts.headers) }));
+    if(res.status === 401){
+      logout();
+      toast("Session expired. Please sign in again.", "error");
+      throw new Error("Unauthorized");
+    }
+    return res;
+  }
+
+  async function fetchCurrentUser(){
+    const res = await ghFetch("https://api.github.com/user");
+    if(!res.ok) throw new Error("Failed to load user profile");
+    return res.json();
+  }
+
+  async function fetchRepos(){
+    const res = await ghFetch("https://api.github.com/user/repos?sort=pushed&direction=desc&per_page=100");
+    if(!res.ok) throw new Error("Failed to load repositories");
+    return res.json();
+  }
+
+  async function fetchRepoContents(fullName){
+    const res = await ghFetch(`https://api.github.com/repos/${fullName}/contents/`);
+    if(res.status === 404) return []; // empty repo
+    if(!res.ok) throw new Error("Failed to load repository contents");
+    const data = await res.json();
+    return Array.isArray(data) ? data.filter(item => item.type === "file") : [];
+  }
+
+  // ======================================================================
+  // BOOTSTRAP / AFTER LOGIN
+  // ======================================================================
+  async function afterLogin(){
+    try{
+      state.user = await fetchCurrentUser();
+      renderUserChip();
+      showView("dashboard");
+      $("repo-select").innerHTML = "<option>Loading repos…</option>";
+      state.repos = await fetchRepos();
+      renderRepoSelect();
+      if(state.repos.length){
+        state.selectedRepo = state.repos[0].full_name;
+        $("repo-select").value = state.selectedRepo;
+        await loadRepoFiles();
+      }
+    }catch(err){
+      console.error(err);
+      toast(err.message, "error");
+    }
+  }
+
+  function renderUserChip(){
+    $("user-chip").innerHTML = `
+      <img src="${state.user.avatar_url}" alt="avatar"/>
+      <span>${state.user.login}</span>
+    `;
+  }
+
+  function renderRepoSelect(){
+    const sel = $("repo-select");
+    if(!state.repos.length){
+      sel.innerHTML = "<option>No repositories found</option>";
+      return;
+    }
+    sel.innerHTML = state.repos.map(r =>
+      `<option value="${r.full_name}">${r.full_name}${r.private ? " 🔒" : ""}</option>`
+    ).join("");
+  }
+
+  async function loadRepoFiles(){
+    $("file-list").innerHTML = `<div class="empty-state"><span class="spinner" style="display:inline-block;vertical-align:middle;"></span> Loading files…</div>`;
+    try{
+      state.files = await fetchRepoContents(state.selectedRepo);
+      renderFileList();
+      renderAnalytics();
+    }catch(err){
+      console.error(err);
+      toast(err.message, "error");
+      $("file-list").innerHTML = `<div class="empty-state">Could not load files for this repository.</div>`;
+    }
+  }
+
+  function renderAnalytics(){
+    const totalBytes = state.files.reduce((sum, f) => sum + (f.size || 0), 0);
+    const usedMB = fmtMB(totalBytes);
+    const pct = Math.min(100, (totalBytes / STORAGE_CAP_BYTES) * 100);
+    $("storage-used-label").textContent = usedMB + " MB";
+    $("storage-cap-label").textContent = `used out of ${CONFIG.STORAGE_CAP_MB} MB`;
+    const fill = $("storage-progress-fill");
+    fill.style.width = pct + "%";
+    fill.classList.toggle("warn", pct > 85);
+  }
+
+  function fileIconFor(name){
+    const ext = (name.split(".").pop() || "").toLowerCase();
+    const map = {
+      png:"🖼️", jpg:"🖼️", jpeg:"🖼️", gif:"🖼️", svg:"🖼️", webp:"🖼️",
+      pdf:"📕", zip:"🗜️", rar:"🗜️", "7z":"🗜️",
+      mp4:"🎬", mov:"🎬", avi:"🎬",
+      mp3:"🎵", wav:"🎵",
+      txt:"📄", md:"📄", json:"🧾", csv:"📊",
+      js:"📜", html:"📜", css:"📜", py:"📜"
+    };
+    return map[ext] || "📁";
+  }
+
+  function renderFileList(){
+    const list = $("file-list");
+    if(!state.files.length){
+      list.innerHTML = `<div class="empty-state">This repository has no root files yet. Upload something above.</div>`;
+      return;
+    }
+    list.innerHTML = state.files.map(f => `
+      <div class="file-row" data-path="${encodeURIComponent(f.path)}">
+        <div class="file-icon">${fileIconFor(f.name)}</div>
+        <div class="file-meta">
+          <div class="file-name" title="${f.name}">${f.name}</div>
+          <div class="file-size">${fmtMB(f.size)} MB</div>
+        </div>
+        <div class="file-actions">
+          <a class="btn-sm" href="${f.download_url}" target="_blank" rel="noopener">Download</a>
+          <button class="btn-sm danger" data-action="delete" data-path="${encodeURIComponent(f.path)}" data-sha="${f.sha}" data-name="${f.name}">Delete</button>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  // ======================================================================
+  // UPLOAD LOGIC
+  // ======================================================================
+  function readFileAsBase64(file){
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Failed to read file: " + file.name));
+      reader.onload = () => {
+        const result = reader.result; // data:*/*;base64,XXXX
+        const base64 = result.substring(result.indexOf(",") + 1);
+        resolve(base64);
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function setUploadProgress(name, pct){
+    const wrap = $("upload-progress-wrap");
+    wrap.classList.add("active");
+    $("upload-progress-name").textContent = name;
+    $("upload-progress-pct").textContent = Math.round(pct) + "%";
+    $("upload-progress-fill").style.width = pct + "%";
+  }
+
+  function clearUploadProgress(delay){
+    setTimeout(() => {
+      $("upload-progress-wrap").classList.remove("active");
+      $("upload-progress-fill").style.width = "0%";
+    }, delay || 600);
+  }
+
+  async function handleFiles(fileList){
+    if(!state.selectedRepo){
+      toast("Select a repository first.", "warn");
+      return;
+    }
+    const files = Array.from(fileList);
+    for(const file of files){
+      await uploadOne(file);
+    }
+    await loadRepoFiles();
+  }
+
+  async function uploadOne(file){
+    if(file.size > MAX_FILE_BYTES){
+      toast(`"${file.name}" is ${fmtMB(file.size)}MB, which exceeds the ${CONFIG.MAX_FILE_MB}MB per-file limit. Upload blocked.`, "error");
+      return;
+    }
+
+    try{
+      setUploadProgress(file.name, 10);
+      const base64 = await readFileAsBase64(file);
+      setUploadProgress(file.name, 45);
+
+      // Check if file already exists to obtain sha for overwrite
+      let existingSha = null;
+      const existing = state.files.find(f => f.name === file.name);
+      if(existing){
+        existingSha = existing.sha;
+      }
+      setUploadProgress(file.name, 65);
+
+      const body = {
+        message: existingSha ? `Update ${file.name} via GitDrive` : `Upload ${file.name} via GitDrive`,
+        content: base64
+      };
+      if(existingSha) body.sha = existingSha;
+
+      const res = await ghFetch(`https://api.github.com/repos/${state.selectedRepo}/contents/${encodeURIComponent(file.name)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+
+      setUploadProgress(file.name, 90);
+
+      if(!res.ok){
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.message || `Upload failed (${res.status})`);
+      }
+
+      setUploadProgress(file.name, 100);
+      toast(`"${file.name}" uploaded successfully.`, "success");
+      clearUploadProgress();
+    }catch(err){
+      console.error(err);
+      toast(`Upload failed for "${file.name}": ${err.message}`, "error");
+      clearUploadProgress();
+    }
+  }
+
+  // ======================================================================
+  // DELETE LOGIC
+  // ======================================================================
+  function openDeleteModal(path, sha, name){
+    state.pendingDelete = { path, sha, name };
+    $("modal-title").textContent = "Delete file";
+    $("modal-body").textContent = `Are you sure you want to permanently delete "${name}" from this repository? This cannot be undone.`;
+    $("modal-overlay").classList.add("active");
+  }
+
+  function closeModal(){
+    $("modal-overlay").classList.remove("active");
+    state.pendingDelete = null;
+  }
+
+  async function confirmDelete(){
+    const target = state.pendingDelete;
+    closeModal();
+    if(!target) return;
+    try{
+      const res = await ghFetch(`https://api.github.com/repos/${state.selectedRepo}/contents/${encodeURIComponent(target.path)}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: `Delete ${target.name} via GitDrive`,
+          sha: target.sha
+        })
+      });
+      if(!res.ok){
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.message || `Delete failed (${res.status})`);
+      }
+      toast(`"${target.name}" deleted.`, "success");
+      await loadRepoFiles();
+    }catch(err){
+      console.error(err);
+      toast(`Delete failed: ${err.message}`, "error");
+    }
+  }
+
+  // ======================================================================
+  // EVENT WIRING
+  // ======================================================================
+  $("login-btn").addEventListener("click", beginLogin);
+  $("logout-btn").addEventListener("click", logout);
+
+  $("repo-select").addEventListener("change", async (e) => {
+    state.selectedRepo = e.target.value;
+    await loadRepoFiles();
+  });
+
+  const dropzone = $("dropzone");
+  const fileInput = $("file-input");
+
+  dropzone.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", (e) => {
+    if(e.target.files.length) handleFiles(e.target.files);
+    fileInput.value = "";
+  });
+
+  ["dragenter","dragover"].forEach(evt => {
+    dropzone.addEventListener(evt, (e) => {
+      e.preventDefault(); e.stopPropagation();
+      dropzone.classList.add("dragover");
+    });
+  });
+  ["dragleave","drop"].forEach(evt => {
+    dropzone.addEventListener(evt, (e) => {
+      e.preventDefault(); e.stopPropagation();
+      dropzone.classList.remove("dragover");
+    });
+  });
+  dropzone.addEventListener("drop", (e) => {
+    const files = e.dataTransfer.files;
+    if(files && files.length) handleFiles(files);
+  });
+
+  $("file-list").addEventListener("click", (e) => {
+    const btn = e.target.closest('[data-action="delete"]');
+    if(!btn) return;
+    openDeleteModal(decodeURIComponent(btn.dataset.path), btn.dataset.sha, btn.dataset.name);
+  });
+
+  $("modal-cancel").addEventListener("click", closeModal);
+  $("modal-confirm").addEventListener("click", confirmDelete);
+  $("modal-overlay").addEventListener("click", (e) => {
+    if(e.target.id === "modal-overlay") closeModal();
+  });
+
+  // ======================================================================
+  // INIT
+  // ======================================================================
+  (async function init(){
+    const urlParams = new URLSearchParams(window.location.search);
+    const code = urlParams.get("code");
+
+    if(code){
+      await exchangeCodeForToken(code);
+      return;
+    }
+
+    if(state.token){
+      showView("dashboard");
+      await afterLogin();
+    }else{
+      showView("login");
+    }
+  })();
+
+})();
+</script>
+</body>
+</html>
