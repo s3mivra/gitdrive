@@ -1,6 +1,10 @@
+// Base URL of the API. Empty in dev (Vite proxies /api -> :4000); in production
+// set VITE_API_URL to the deployed server origin, e.g. https://gitdrive.onrender.com
+const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
+
 // Thin wrapper over the Express API. Always sends the session cookie.
 async function req(path, opts = {}) {
-  const res = await fetch(`/api${path}`, {
+  const res = await fetch(`${API_BASE}/api${path}`, {
     credentials: "include",
     headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
     ...opts,
@@ -47,7 +51,7 @@ export const api = {
     }),
 
   downloadUrl: (repo, path, name) =>
-    `/api/github/repos/${repo}/download?path=${encodeURIComponent(
+    `${API_BASE}/api/github/repos/${repo}/download?path=${encodeURIComponent(
       path
     )}&name=${encodeURIComponent(name)}`,
 };

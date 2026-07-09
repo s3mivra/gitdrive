@@ -7,6 +7,9 @@ import githubRoutes from "./routes/github.js";
 
 const app = express();
 
+// Behind Render's TLS-terminating proxy; needed for Secure cookies.
+app.set("trust proxy", 1);
+
 app.use(
   cors({
     origin: process.env.CLIENT_ORIGIN,
